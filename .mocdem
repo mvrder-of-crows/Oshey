@@ -1,0 +1,14 @@
+{
+  "name": "Oshey",
+  "type": "python",
+  "created": "2026-07-06",
+  "mocdem_version": "1.0.0",
+  "requires_tools": [
+    "python",
+    "uv"
+  ],
+  "run": {},
+  "tool_cwd": {},
+  "tools": {},
+  "scripts": {}
+}
