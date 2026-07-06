@@ -29,11 +29,22 @@ _(Fill in: one or two sentences on what this project does.)_
 
 **Created:** 2026-07-06T14:09:25+00:00
 
-**Active step:** _(none yet)_
-Step file: _(path)_
-Status: **TODO**
+**Active step:** Step 1 — Project Scaffolding & Config
+Step file: `docs/development/roadmap/step-1-project-scaffolding-and-config.md`
+Status: **TODO — not started**
 
-**Last action:** Project scaffolded via `mocdem create`.
+**Last action:** Project scaffolded via `mocdem create`. README.md written
+(project overview, core flow, key design points, stack, status). Full
+11-step roadmap written to `docs/development/roadmap/`: scaffolding/config,
+transaction state machine, recipient verification, rail health check,
+quote/fee engine, escrow smart contract, swap integration, payout
+webhook/settlement, wallet custody flow, transparency layer, plain-language
+error states. `fastapi[standard]` and `sqlalchemy` added as deps, `uv sync`
+run clean.
 
 **Next actions:**
-1. _(fill in once work starts)_
+1. Start Step 1 — read the step file, build `config.py`/`db.py`/`main.py`,
+   `/health` route, tests.
+2. Steps 2+ proceed in written order; note step 6 (escrow contract) and
+   step 7 (swap) depend on the USDC-on-BNB-Chain decision already made
+   outside this file — confirm native vs. bridged USDC before step 6.
