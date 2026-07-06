@@ -13,6 +13,8 @@
 
 _(Fill in: one or two sentences on what this project does.)_
 
+**Twin project:** Oshey-mobile (`C:\MoC-DEM\Projects\Oshey-mobile`) — the mobile frontend for this backend.
+
 **Orientation (read in this order):**
 1. This file — current task and last known state
 2. Active step file (see LIVE section below) — full detail for the current task only
