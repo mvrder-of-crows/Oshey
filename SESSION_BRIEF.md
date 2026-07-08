@@ -33,20 +33,42 @@ _(Fill in: one or two sentences on what this project does.)_
 
 **Active step:** Step 1 — Project Scaffolding & Config
 Step file: `docs/development/roadmap/step-1-project-scaffolding-and-config.md`
-Status: **TODO — not started**
+Status: **DONE**
 
-**Last action:** Project scaffolded via `mocdem create`. README.md written
-(project overview, core flow, key design points, stack, status). Full
-11-step roadmap written to `docs/development/roadmap/`: scaffolding/config,
-transaction state machine, recipient verification, rail health check,
-quote/fee engine, escrow smart contract, swap integration, payout
-webhook/settlement, wallet custody flow, transparency layer, plain-language
-error states. `fastapi[standard]` and `sqlalchemy` added as deps, `uv sync`
-run clean.
+**Last action (2026-07-08):** Step 1 implemented and verified.
+- Fixed two scaffold gaps discovered before starting: `pyproject.toml` was
+  missing `[build-system]`/`[tool.hatch.build.targets.wheel]`/
+  `[tool.pytest.ini_options]` (pythonpath, testpaths, bug marker) and
+  `[project.scripts]` entries for `Oshey-bugs`/`Oshey-heartbeat` — brought
+  in line with Companion, the BUG-65 reference implementation. Also added
+  a missing `.gitignore` (`.venv/`, `__pycache__/`, `.env`, `*.db`, etc.).
+  Removed the generic scaffold `src/main.py` boilerplate in favor of the
+  real `src/oshey/` package.
+- Built `src/oshey/config.py` (`Settings` via pydantic-settings —
+  `environment: private|beta|public`, `database_url` default sqlite for
+  private-testing, `chain_rpc_url`, `payout_partner*` fields, cached
+  `get_settings()`), `src/oshey/db.py` (SQLAlchemy engine/session,
+  `check_db_connection()`), `src/oshey/main.py` (FastAPI app factory,
+  `GET /health` — returns status/version/environment/db_connected, 200 or
+  503). Added `.env.example` documenting all env vars (no real secrets).
+  `pydantic-settings` added as a dependency, `uv sync` clean.
+- Tests: `tests/test_config.py` (4 tests: safe defaults, no hardcoded
+  secrets, cached singleton, env-var override) + `tests/test_health.py`
+  (1 test: `/health` returns 200 with `db_connected: true`). **5 passed.**
+- `ruff check .`: clean on all new files. One pre-existing lint hit
+  (E741 ambiguous variable name `l`) found in the scaffold-template
+  `src/devtools/bugs/cli.py` — not touched, not part of Step 1's file
+  list; likely worth filing as a template-wide bug against the BUG-65
+  scaffold generator itself rather than patching per-project. Flagged to
+  Sensei, not fixed.
+- Checkpointed before starting (`git_checkpoint`, commit `eef8b5f`).
 
 **Next actions:**
-1. Start Step 1 — read the step file, build `config.py`/`db.py`/`main.py`,
-   `/health` route, tests.
-2. Steps 2+ proceed in written order; note step 6 (escrow contract) and
-   step 7 (swap) depend on the USDC-on-BNB-Chain decision already made
-   outside this file — confirm native vs. bridged USDC before step 6.
+1. Move to Step 2 (transaction state machine) — read its step file before
+   starting.
+2. Note step 6 (escrow contract) and step 7 (swap) depend on the
+   USDC-on-BNB-Chain decision already made outside this file — confirm
+   native vs. bridged USDC before step 6.
+3. Optional cleanup (not blocking): consider filing a bug for the
+   scaffold-template E741 lint issue in `devtools/bugs/cli.py` so it gets
+   fixed once at the source instead of per-project.

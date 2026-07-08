@@ -1,8 +1,12 @@
 {
-  "action": "Project created",
-  "pending": [],
+  "action": "Step 1 (Project Scaffolding &amp; Config) complete: pyproject.toml/gitignore fixed to match Companion's reference scaffold, src/oshey/{config,db,main}.py built, .env.example added, 5 tests passing, lint clean on new files",
+  "pending": [
+    "Read Step 2 (transaction state machine) roadmap file before starting",
+    "Confirm native vs bridged USDC-on-BNB-Chain decision before Step 6 (escrow contract)",
+    "Optional: file a bug for the E741 lint issue in devtools/bugs/cli.py scaffold template"
+  ],
   "current_file": "",
   "current_line": -1,
   "context": {},
-  "updated_at": "2026-07-06T14:09:25+00:00"
+  "updated_at": "2026-07-08T18:03:00+00:00"
 }
