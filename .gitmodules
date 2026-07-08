@@ -1,0 +1,3 @@
+[submodule "oshey-mobile"]
+	path = oshey-mobile
+	url = git@github.com:mvrder-of-crows/oshey-mobile.git
