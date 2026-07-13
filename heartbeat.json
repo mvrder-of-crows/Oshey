@@ -1,12 +1,14 @@
 {
-  "action": "Session closed cleanly. Step 1 (project scaffolding & config) done and verified \u2014 5 tests passing, ruff clean. oshey-mobile linked as git submodule, pushed to origin/main.",
+  "action": "Step 2 (transaction state machine) complete and committed (a1f6e59, pushed): Transaction + TransitionLog models, explicit transition table + transition() enforcement in state_machine.py, 16 new tests (21 total passing), ruff clean on new code. Also salvaged prior-session devtools mark-fixed/reopen/end work in the same commit. Filed BUG-146 (host) for the scaffold-template E741/__dirname lint issue.",
   "pending": [
-    "Step 2: transaction state machine \u2014 read step file before starting",
-    "Confirm native vs bridged USDC-on-BNB-Chain decision before Step 6 (escrow contract)",
-    "Optional: file a bug for the E741 lint issue in devtools/bugs/cli.py scaffold template (also present in Oshey-mobile's devtools/bugs/store.js and heartbeat/state.js as __dirname-not-defined)"
+    "Sensei to confirm native vs bridged USDC-on-BNB-Chain -- unresolved, blocks Step 6 (escrow) and Step 7 (swap)",
+    "Move to Step 3 (recipient verification) or Step 4 (rail health) next -- read step file first",
+    "No longer pending: E741 lint bug now tracked as host BUG-146"
   ],
   "current_file": "",
   "current_line": -1,
   "context": {},
-  "updated_at": "2026-07-08T19:45:34+00:00"
+  "updated_at": "2026-07-13T07:17:26+00:00",
+  "status": "active",
+  "summary": ""
 }

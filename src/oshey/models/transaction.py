@@ -36,7 +36,8 @@ class TransactionStatus(str, enum.Enum):
 
     # Terminal failure / refund branches.
     VERIFICATION_FAILED = "VERIFICATION_FAILED"
-    CANCELLED = "CANCELLED"
+    CANCELLED = "CANCELLED"  # user-initiated -- never set by a system/rail check
+    RAIL_UNAVAILABLE = "RAIL_UNAVAILABLE"  # system-detected rail health failure
     SWAP_FAILED = "SWAP_FAILED"
     PAYOUT_FAILED = "PAYOUT_FAILED"
     REFUND_INITIATED = "REFUND_INITIATED"

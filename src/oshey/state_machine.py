@@ -8,11 +8,13 @@ can be fully unit-tested now, independent of anything external.
 
 Design notes / assumptions made where the spec's section 6 didn't fully
 pin down a branch (flagged here rather than silently guessed):
-- RAIL_HEALTH_CHECK failing before quote lock routes to CANCELLED, not a
-  dedicated failure state -- no money has moved yet, so this is modeled the
-  same as a user-initiated cancellation. Revisit in step 4 if the real rail
-  integration needs to distinguish "rail down" from "user cancelled" for
-  reporting purposes.
+- RAIL_HEALTH_CHECK failing routes to RAIL_UNAVAILABLE, a distinct terminal
+  state from CANCELLED. CANCELLED is reserved for user-initiated exits
+  (legal from every pre-swap state); RAIL_UNAVAILABLE is system-detected
+  and never set by a user action. Keeping them separate matters for
+  reporting/step 10's transparency layer -- "the rail was down" and "the
+  user changed their mind" are different events with different follow-up
+  actions (e.g. retry-when-healthy vs. just closing the transaction out).
 - PAYOUT_FAILED is reachable from both FIAT_PAYOUT_INITIATED and
   PAYOUT_PENDING (a payout can fail either before or after the partner
   acknowledges it); run_happy_path only exercises the PAYOUT_PENDING path,
@@ -48,7 +50,9 @@ TRANSITIONS: dict[Status, frozenset[Status]] = {
     Status.RECIPIENT_VERIFICATION: frozenset(
         {Status.RAIL_HEALTH_CHECK, Status.VERIFICATION_FAILED, Status.CANCELLED}
     ),
-    Status.RAIL_HEALTH_CHECK: frozenset({Status.QUOTE_LOCKED, Status.CANCELLED}),
+    Status.RAIL_HEALTH_CHECK: frozenset(
+        {Status.QUOTE_LOCKED, Status.RAIL_UNAVAILABLE, Status.CANCELLED}
+    ),
     Status.QUOTE_LOCKED: frozenset({Status.USER_CONFIRMED, Status.CANCELLED}),
     Status.USER_CONFIRMED: frozenset({Status.SWAP_EXECUTING, Status.CANCELLED}),
     Status.SWAP_EXECUTING: frozenset({Status.ESCROW_HELD, Status.SWAP_FAILED}),
@@ -63,6 +67,7 @@ TRANSITIONS: dict[Status, frozenset[Status]] = {
     Status.COMPLETED: frozenset(),
     Status.VERIFICATION_FAILED: frozenset(),
     Status.CANCELLED: frozenset(),
+    Status.RAIL_UNAVAILABLE: frozenset(),
     Status.SWAP_FAILED: frozenset(),
     Status.REFUNDED: frozenset(),
 }
@@ -167,7 +172,7 @@ def run_happy_path(
 
     result = rail_health(txn)
     if not result.ok:
-        transition(db, txn, Status.CANCELLED, reason=result.detail)
+        transition(db, txn, Status.RAIL_UNAVAILABLE, reason=result.detail)
         return txn
 
     transition(db, txn, Status.QUOTE_LOCKED)

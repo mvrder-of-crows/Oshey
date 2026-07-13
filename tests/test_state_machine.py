@@ -105,7 +105,7 @@ class TestTerminalBranches:
         assert txn.status in TERMINAL_STATES
         assert len(_logs(db_session, txn)) == 2
 
-    def test_cancelled_branch_on_rail_health_failure(self, db_session):
+    def test_rail_unavailable_branch_is_distinct_from_user_cancellation(self, db_session):
         txn = _new_txn()
         db_session.add(txn)
         db_session.flush()
@@ -116,8 +116,15 @@ class TestTerminalBranches:
             rail_health=lambda t: StepResult(ok=False, detail="rail down"),
         )
 
-        assert txn.status == Status.CANCELLED
+        # A system-detected rail failure must land on its own terminal state,
+        # never CANCELLED -- that state is reserved for user-initiated exits.
+        assert txn.status == Status.RAIL_UNAVAILABLE
+        assert txn.status != Status.CANCELLED
         assert txn.status in TERMINAL_STATES
+
+        logs = _logs(db_session, txn)
+        assert logs[-1].to_status == Status.RAIL_UNAVAILABLE.value
+        assert logs[-1].reason == "rail down"
 
     def test_swap_failed_branch(self, db_session):
         txn = _new_txn()
@@ -170,6 +177,61 @@ class TestTerminalBranches:
         transition(db_session, txn, Status.PAYOUT_FAILED, reason="partner rejected pre-ack")
 
         assert txn.status == Status.PAYOUT_FAILED
+
+
+class TestUserCancellation:
+    """CANCELLED is exclusively a user-initiated exit. It must never be the
+    state a system/rail check lands a transaction in on its own -- see
+    TestTerminalBranches.test_rail_unavailable_branch_is_distinct_from_user_cancellation
+    for the failure-mode this guards against.
+    """
+
+    @pytest.mark.parametrize(
+        "reach_state",
+        [
+            [],  # cancel straight from INITIATED
+            [Status.RECIPIENT_VERIFICATION],
+            [Status.RECIPIENT_VERIFICATION, Status.RAIL_HEALTH_CHECK],
+            [Status.RECIPIENT_VERIFICATION, Status.RAIL_HEALTH_CHECK, Status.QUOTE_LOCKED],
+            [
+                Status.RECIPIENT_VERIFICATION,
+                Status.RAIL_HEALTH_CHECK,
+                Status.QUOTE_LOCKED,
+                Status.USER_CONFIRMED,
+            ],
+        ],
+        ids=["initiated", "verification", "rail_health", "quote_locked", "user_confirmed"],
+    )
+    def test_user_can_cancel_from_every_pre_swap_state(self, db_session, reach_state):
+        txn = _new_txn()
+        db_session.add(txn)
+        db_session.flush()
+
+        for state in reach_state:
+            transition(db_session, txn, state)
+
+        transition(db_session, txn, Status.CANCELLED, reason="user requested cancellation")
+
+        assert txn.status == Status.CANCELLED
+        assert txn.status in TERMINAL_STATES
+        assert _logs(db_session, txn)[-1].reason == "user requested cancellation"
+
+    def test_cannot_cancel_once_swap_is_executing(self, db_session):
+        # Once SWAP_EXECUTING is reached, assets are moving -- cancellation
+        # is no longer a legal exit (matches TRANSITIONS: only ESCROW_HELD/
+        # SWAP_FAILED are reachable from SWAP_EXECUTING).
+        txn = _new_txn()
+        db_session.add(txn)
+        db_session.flush()
+
+        transition(db_session, txn, Status.RECIPIENT_VERIFICATION)
+        transition(db_session, txn, Status.RAIL_HEALTH_CHECK)
+        transition(db_session, txn, Status.QUOTE_LOCKED)
+        transition(db_session, txn, Status.USER_CONFIRMED)
+        transition(db_session, txn, Status.SWAP_EXECUTING)
+
+        with pytest.raises(IllegalTransitionError):
+            transition(db_session, txn, Status.CANCELLED)
 
 
 class TestIllegalTransitions:
