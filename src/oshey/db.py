@@ -12,9 +12,13 @@ from functools import lru_cache
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from oshey.config import get_settings
+
+
+class Base(DeclarativeBase):
+    """Declarative base for all ORM models — import from here, never redefine."""
 
 
 @lru_cache

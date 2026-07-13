@@ -1,12 +1,12 @@
 {
-  "action": "Step 1 (Project Scaffolding &amp; Config) complete: pyproject.toml/gitignore fixed to match Companion's reference scaffold, src/oshey/{config,db,main}.py built, .env.example added, 5 tests passing, lint clean on new files",
+  "action": "Session closed cleanly. Step 1 (project scaffolding & config) done and verified \u2014 5 tests passing, ruff clean. oshey-mobile linked as git submodule, pushed to origin/main.",
   "pending": [
-    "Read Step 2 (transaction state machine) roadmap file before starting",
+    "Step 2: transaction state machine \u2014 read step file before starting",
     "Confirm native vs bridged USDC-on-BNB-Chain decision before Step 6 (escrow contract)",
-    "Optional: file a bug for the E741 lint issue in devtools/bugs/cli.py scaffold template"
+    "Optional: file a bug for the E741 lint issue in devtools/bugs/cli.py scaffold template (also present in Oshey-mobile's devtools/bugs/store.js and heartbeat/state.js as __dirname-not-defined)"
   ],
   "current_file": "",
   "current_line": -1,
   "context": {},
-  "updated_at": "2026-07-08T18:03:00+00:00"
+  "updated_at": "2026-07-08T19:45:34+00:00"
 }

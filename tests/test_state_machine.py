@@ -1,0 +1,210 @@
+"""Tests for the transaction state machine (step 2)."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+import pytest
+
+from oshey.models.transaction import Transaction
+from oshey.models.transaction import TransactionStatus as Status
+from oshey.models.transition_log import TransitionLog
+from oshey.state_machine import (
+    TERMINAL_STATES,
+    TRANSITIONS,
+    IllegalTransitionError,
+    StepResult,
+    run_happy_path,
+    transition,
+)
+
+
+def _new_txn() -> Transaction:
+    return Transaction(
+        sender_ref="sender-1",
+        recipient_ref="recipient-1",
+        amount=Decimal("100.00000000"),
+        source_currency="PI",
+        target_currency="NGN",
+    )
+
+
+def _logs(db_session, txn: Transaction) -> list[TransitionLog]:
+    return (
+        db_session.query(TransitionLog)
+        .filter(TransitionLog.transaction_id == txn.id)
+        .order_by(TransitionLog.created_at)
+        .all()
+    )
+
+
+class TestHappyPath:
+    def test_full_happy_path_reaches_completed(self, db_session):
+        txn = _new_txn()
+        db_session.add(txn)
+        db_session.flush()
+
+        run_happy_path(db_session, txn)
+
+        assert txn.status == Status.COMPLETED
+        assert txn.status in TERMINAL_STATES
+
+    def test_happy_path_produces_one_log_row_per_transition(self, db_session):
+        txn = _new_txn()
+        db_session.add(txn)
+        db_session.flush()
+
+        run_happy_path(db_session, txn)
+
+        logs = _logs(db_session, txn)
+        # INITIATED -> RECIPIENT_VERIFICATION -> RAIL_HEALTH_CHECK ->
+        # QUOTE_LOCKED -> USER_CONFIRMED -> SWAP_EXECUTING -> ESCROW_HELD ->
+        # FIAT_PAYOUT_INITIATED -> PAYOUT_PENDING -> PAYOUT_CONFIRMED ->
+        # ESCROW_RELEASED -> COMPLETED = 11 transitions.
+        assert len(logs) == 11
+        assert logs[0].from_status == Status.INITIATED.value
+        assert logs[0].to_status == Status.RECIPIENT_VERIFICATION.value
+        assert logs[-1].to_status == Status.COMPLETED.value
+
+    def test_refund_policy_locked_at_rail_health_check_and_never_mutated(self, db_session):
+        txn = _new_txn()
+        db_session.add(txn)
+        db_session.flush()
+        assert txn.refund_policy is None
+
+        transition(db_session, txn, Status.RECIPIENT_VERIFICATION)
+        assert txn.refund_policy is None  # not yet locked
+
+        transition(db_session, txn, Status.RAIL_HEALTH_CHECK)
+        assert txn.refund_policy is not None
+        locked_policy = txn.refund_policy
+
+        for target in (
+            Status.QUOTE_LOCKED,
+            Status.USER_CONFIRMED,
+            Status.SWAP_EXECUTING,
+            Status.ESCROW_HELD,
+        ):
+            transition(db_session, txn, target)
+            assert txn.refund_policy == locked_policy
+
+
+class TestTerminalBranches:
+    def test_verification_failed_branch(self, db_session):
+        txn = _new_txn()
+        db_session.add(txn)
+        db_session.flush()
+
+        run_happy_path(
+            db_session,
+            txn,
+            verification=lambda t: StepResult(ok=False, detail="id mismatch"),
+        )
+
+        assert txn.status == Status.VERIFICATION_FAILED
+        assert txn.status in TERMINAL_STATES
+        assert len(_logs(db_session, txn)) == 2
+
+    def test_cancelled_branch_on_rail_health_failure(self, db_session):
+        txn = _new_txn()
+        db_session.add(txn)
+        db_session.flush()
+
+        run_happy_path(
+            db_session,
+            txn,
+            rail_health=lambda t: StepResult(ok=False, detail="rail down"),
+        )
+
+        assert txn.status == Status.CANCELLED
+        assert txn.status in TERMINAL_STATES
+
+    def test_swap_failed_branch(self, db_session):
+        txn = _new_txn()
+        db_session.add(txn)
+        db_session.flush()
+
+        run_happy_path(
+            db_session,
+            txn,
+            swap=lambda t: StepResult(ok=False, detail="swap slippage exceeded"),
+        )
+
+        assert txn.status == Status.SWAP_FAILED
+        assert txn.status in TERMINAL_STATES
+
+    def test_payout_failed_refunds_to_refunded(self, db_session):
+        txn = _new_txn()
+        db_session.add(txn)
+        db_session.flush()
+
+        run_happy_path(
+            db_session,
+            txn,
+            payout=lambda t: StepResult(ok=False, detail="payout partner rejected"),
+        )
+
+        assert txn.status == Status.REFUNDED
+        assert txn.status in TERMINAL_STATES
+
+        logs = _logs(db_session, txn)
+        assert logs[-3].to_status == Status.PAYOUT_FAILED.value
+        assert logs[-2].to_status == Status.REFUND_INITIATED.value
+        assert logs[-1].to_status == Status.REFUNDED.value
+
+    def test_payout_failed_reachable_directly_from_fiat_payout_initiated(self, db_session):
+        # The other PAYOUT_FAILED edge -- not exercised by run_happy_path,
+        # but must still be legal per TRANSITIONS (a payout can fail before
+        # the partner ever acknowledges it, not just after).
+        txn = _new_txn()
+        db_session.add(txn)
+        db_session.flush()
+
+        transition(db_session, txn, Status.RECIPIENT_VERIFICATION)
+        transition(db_session, txn, Status.RAIL_HEALTH_CHECK)
+        transition(db_session, txn, Status.QUOTE_LOCKED)
+        transition(db_session, txn, Status.USER_CONFIRMED)
+        transition(db_session, txn, Status.SWAP_EXECUTING)
+        transition(db_session, txn, Status.ESCROW_HELD)
+        transition(db_session, txn, Status.FIAT_PAYOUT_INITIATED)
+        transition(db_session, txn, Status.PAYOUT_FAILED, reason="partner rejected pre-ack")
+
+        assert txn.status == Status.PAYOUT_FAILED
+
+
+class TestIllegalTransitions:
+    def test_illegal_transition_raises_and_writes_no_log(self, db_session):
+        txn = _new_txn()
+        db_session.add(txn)
+        db_session.flush()
+
+        with pytest.raises(IllegalTransitionError):
+            transition(db_session, txn, Status.COMPLETED)
+
+        assert txn.status == Status.INITIATED
+        assert len(_logs(db_session, txn)) == 0
+
+    def test_cannot_transition_out_of_a_terminal_state(self, db_session):
+        txn = _new_txn()
+        db_session.add(txn)
+        db_session.flush()
+        run_happy_path(db_session, txn, verification=lambda t: StepResult(ok=False))
+        assert txn.status == Status.VERIFICATION_FAILED
+
+        with pytest.raises(IllegalTransitionError):
+            transition(db_session, txn, Status.CANCELLED)
+
+    def test_illegal_transition_error_reports_from_and_to(self, db_session):
+        txn = _new_txn()
+        db_session.add(txn)
+        db_session.flush()
+
+        with pytest.raises(IllegalTransitionError) as exc_info:
+            transition(db_session, txn, Status.PAYOUT_CONFIRMED)
+
+        assert exc_info.value.from_status == Status.INITIATED
+        assert exc_info.value.to_status == Status.PAYOUT_CONFIRMED
+
+    @pytest.mark.parametrize("terminal", sorted(TERMINAL_STATES, key=lambda s: s.value))
+    def test_every_terminal_state_has_no_legal_transitions(self, terminal):
+        assert TRANSITIONS[terminal] == frozenset()
