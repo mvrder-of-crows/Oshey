@@ -31,11 +31,55 @@ _(Fill in: one or two sentences on what this project does.)_
 
 **Created:** 2026-07-06T14:09:25+00:00
 
-**Active step:** Step 2 — Transaction State Machine
-Step file: `docs/development/roadmap/step-2-transaction-state-machine.md`
+**Active step:** Step 4 — Rail Health Check & Refund Policy Gate
+Step file: `docs/development/roadmap/step-4-rail-health-check.md`
 Status: **DONE**
 
-**Last action (2026-07-13):** Step 2 implemented and verified, commit `a1f6e59`, pushed.
+**Last action (2026-07-13):** Step 4 implemented and verified, commit `e297b85`, pushed.
+- `src/oshey/models/rail_health.py`: `RailHealthSample` (bank_code,
+  success, latency_ms, created_at) — one row per payout outcome. Never
+  pruned at this step (documented scope limit; revisit once step 8
+  produces real volume).
+- `src/oshey/rail_health.py`: `assess()` classifies a bank code as
+  healthy/degraded/unavailable from its most recent
+  `rail_health_window_size` samples. Cold start (fewer than
+  `rail_health_cold_start_min_samples`) is treated as healthy per the
+  step file's explicit instruction. **Own design decision, documented in
+  the module docstring**: the step file only names a healthy/degraded
+  gate — added a third "unavailable" tier below degraded, since a
+  near-zero success rate isn't "proceed with a warning" material. All
+  five thresholds are config keys, not hardcoded.
+- `state_machine.py`: replaced step 2's refund_policy placeholder with
+  `set_refund_policy_once()` — raises `RefundPolicyAlreadySetError` on a
+  second call instead of relying on convention. Real snapshot values
+  (`platform_absorbs_fee` / `user_absorbs_fee`) now come from the
+  rail-health outcome.
+- `routes/rail_health.py`: `POST /transactions/{id}/check-rail-health`
+  and `POST /transactions/{id}/acknowledge-degraded-rail`. Degraded
+  requires explicit confirmation (hard gate, no silent proceed);
+  `confirm=false` routes to `CANCELLED` (genuine user-initiated exit);
+  `acknowledge` re-assesses rather than trusting a stale client-cached
+  verdict, so a rail that recovered or worsened since the check
+  overrides the user's confirm value either direction.
+- **Gap-fill also built this session**: `routes/transactions.py`
+  (`POST`/`GET /transactions`) — step 2 named this API surface but never
+  built it; steps 3 and 4 both assume a transaction already exists at a
+  real id. `db.init_db()` (nothing previously created the schema at all).
+- 30 new tests. Two real bugs caught while writing them (both fixed):
+  (1) `assess()`'s window query orders by `created_at`, and a fast test
+  loop hit real wall-clock resolution collisions — fixed by seeding
+  explicit, strictly-increasing timestamps; same ambiguity risk flagged
+  as a live consideration for a real payout burst, not just a test
+  artifact. (2) FastAPI's `TestClient` runs requests in a worker thread;
+  SQLAlchemy's default sqlite `:memory:` pooling gives each thread its
+  own separate empty database — fixed with `poolclass=StaticPool`.
+- Full suite: **58 passed** (30 new). ruff clean (only the pre-existing
+  BUG-146 hit remains, unrelated).
+- One DevMCP server hang mid-session (known BUG-103-class pattern) — no
+  work lost, working tree verified intact and tests re-confirmed passing
+  before committing once the server was back.
+
+**Prior action (2026-07-13):** Step 2 implemented and verified, commit `a1f6e59`, pushed.
 - `src/oshey/db.py`: added `Base` (SQLAlchemy 2.0 `DeclarativeBase`) for
   models to build on.
 - `src/oshey/models/transaction.py` + `transition_log.py`: `Transaction`
@@ -119,11 +163,14 @@ Status: **DONE**
 - Checkpointed before starting (`git_checkpoint`, commit `eef8b5f`).
 
 **Next actions:**
-1. Move to Step 3 (recipient verification — the first real integration
-   replacing `stub_recipient_verification`) or Step 4 (rail health, now
-   also the natural place to replace `stub_rail_health_check` and wire a
-   real `RAIL_UNAVAILABLE` trigger) — read the relevant step file first.
-2. Step 6 (escrow contract) can now proceed against Binance-Peg USDC once
-   its turn comes — no longer blocked.
-3. BUG-146 filed on the host tracker for the scaffold-template E741/
+1. Step 3 (recipient verification — replaces `stub_recipient_verification`
+   with a real NIBSS Name Enquiry call via Flutterwave/Paystack) is now
+   the natural next step — read the step file first.
+2. Step 8 (payout webhook) will be the first real caller of
+   `rail_health.record_payout_outcome()` — currently only exercised by
+   tests. Worth re-reading `rail_health.py`'s docstring notes on pruning
+   and timestamp-ordering before wiring that in.
+3. Step 6 (escrow contract) can proceed against Binance-Peg USDC — no
+   longer blocked.
+4. BUG-146 filed on the host tracker for the scaffold-template E741/
    `__dirname` issue — no longer needs tracking here.
