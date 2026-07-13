@@ -13,8 +13,10 @@ from oshey.state_machine import (
     TERMINAL_STATES,
     TRANSITIONS,
     IllegalTransitionError,
+    RefundPolicyAlreadySetError,
     StepResult,
     run_happy_path,
+    set_refund_policy_once,
     transition,
 )
 
@@ -23,6 +25,7 @@ def _new_txn() -> Transaction:
     return Transaction(
         sender_ref="sender-1",
         recipient_ref="recipient-1",
+        recipient_bank_code="044",
         amount=Decimal("100.00000000"),
         source_currency="PI",
         target_currency="NGN",
@@ -66,27 +69,33 @@ class TestHappyPath:
         assert logs[0].to_status == Status.RECIPIENT_VERIFICATION.value
         assert logs[-1].to_status == Status.COMPLETED.value
 
-    def test_refund_policy_locked_at_rail_health_check_and_never_mutated(self, db_session):
+    def test_refund_policy_set_once_and_never_mutated_after(self, db_session):
         txn = _new_txn()
         db_session.add(txn)
         db_session.flush()
         assert txn.refund_policy is None
 
         transition(db_session, txn, Status.RECIPIENT_VERIFICATION)
-        assert txn.refund_policy is None  # not yet locked
-
         transition(db_session, txn, Status.RAIL_HEALTH_CHECK)
-        assert txn.refund_policy is not None
-        locked_policy = txn.refund_policy
+        # Not set yet -- step 4's rail-health gate determines the real
+        # value once it knows the outcome (see oshey.rail_health.assess).
+        assert txn.refund_policy is None
 
+        set_refund_policy_once(txn, "platform_absorbs_fee")
+        assert txn.refund_policy == "platform_absorbs_fee"
+
+        with pytest.raises(RefundPolicyAlreadySetError):
+            set_refund_policy_once(txn, "user_absorbs_fee")
+        assert txn.refund_policy == "platform_absorbs_fee"
+
+        transition(db_session, txn, Status.QUOTE_LOCKED)
         for target in (
-            Status.QUOTE_LOCKED,
             Status.USER_CONFIRMED,
             Status.SWAP_EXECUTING,
             Status.ESCROW_HELD,
         ):
             transition(db_session, txn, target)
-            assert txn.refund_policy == locked_policy
+            assert txn.refund_policy == "platform_absorbs_fee"
 
 
 class TestTerminalBranches:

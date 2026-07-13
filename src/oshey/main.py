@@ -6,12 +6,16 @@ from fastapi import FastAPI, status
 from fastapi.responses import JSONResponse
 
 from oshey.config import get_settings
-from oshey.db import check_db_connection
+from oshey.db import check_db_connection, init_db
+from oshey.routes import rail_health, transactions
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    init_db()
     app = FastAPI(title="Oshey", version=settings.app_version)
+    app.include_router(transactions.router)
+    app.include_router(rail_health.router)
 
     @app.get("/health")
     def health() -> JSONResponse:

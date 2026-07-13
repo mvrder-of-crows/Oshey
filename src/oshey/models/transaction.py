@@ -59,6 +59,9 @@ class Transaction(Base):
 
     sender_ref: Mapped[str] = mapped_column(String(255))
     recipient_ref: Mapped[str] = mapped_column(String(255))
+    # Bank code the rail-health gate (step 4) assesses -- the payout
+    # partner's Name Enquiry (step 3) is what resolves/validates this.
+    recipient_bank_code: Mapped[str] = mapped_column(String(32))
 
     amount: Mapped[Decimal] = mapped_column(Numeric(precision=20, scale=8))
     source_currency: Mapped[str] = mapped_column(String(16))

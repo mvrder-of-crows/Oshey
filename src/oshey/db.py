@@ -50,3 +50,17 @@ def check_db_connection() -> bool:
         return True
     except Exception:
         return False
+
+
+def init_db() -> None:
+    """Create all tables that don't already exist. Called once at app
+    startup (see main.create_app()). create_all() is idempotent, so this
+    is safe to call repeatedly.
+
+    No migration tool (e.g. Alembic) is wired in yet -- acceptable while
+    environment=="private" only ever targets a disposable sqlite file with
+    no data worth preserving (see config.py). A real migration story is
+    needed before beta/public ever runs against a persistent Postgres
+    database with real data in it.
+    """
+    Base.metadata.create_all(get_engine())

@@ -73,12 +73,22 @@ Status: **DONE**
   `get_last_session`/`orient` can tell a clean close from an
   interruption), and `src/devtools/runner.json`. Committed together with
   Step 2 rather than left at risk.
-- **USDC-on-BNB-Chain native-vs-bridged decision still NOT confirmed** —
-  searched past-session history this session, found no record of it
-  actually being decided (only the "already decided outside this file"
-  note carried forward from a prior update). Flagged back to Sensei
-  directly rather than guessed. Still blocks Step 6 (escrow contract) and
-  Step 7 (swap) from starting.
+- **USDC-on-BNB-Chain decision: RESOLVED (2026-07-13).** Verified against
+  Circle's own supported-chains page (35 chains listed) and CCTP's chain
+  list — BNB Chain is absent from both. Native Circle-issued USDC does not
+  exist on BNB Chain; there is no real native-vs-bridged choice to make.
+  **Decision: Binance-Peg USDC** (bridged, Binance-custodied) is what
+  Step 6's escrow contract will build against — it's the only option.
+  Risk note carried forward for step 6: this adds a Binance custody/bridge
+  trust layer on top of Circle's reserve backing, not just issuer trust.
+  No longer blocks Step 6/7.
+- **Follow-up fix same session:** rail-health-check failure and user
+  cancellation were conflated into a single CANCELLED terminal state.
+  Split out `RAIL_UNAVAILABLE` as its own terminal state (system-detected,
+  never user-set) — commit `e8d1f1c`, pushed. 7 new tests (user can cancel
+  from every pre-swap state, cannot cancel once SWAP_EXECUTING has
+  started, rail failure asserts `RAIL_UNAVAILABLE != CANCELLED`). Full
+  suite: 28 passed.
 
 **Prior action (2026-07-08):** Step 1 implemented and verified.
 - Fixed two scaffold gaps discovered before starting: `pyproject.toml` was
@@ -109,10 +119,11 @@ Status: **DONE**
 - Checkpointed before starting (`git_checkpoint`, commit `eef8b5f`).
 
 **Next actions:**
-1. Sensei to confirm native vs. bridged USDC-on-BNB-Chain — genuinely
-   unresolved, blocks Step 6 (escrow contract) and Step 7 (swap).
-2. Move to Step 3 (recipient verification — the first real integration
-   replacing `stub_recipient_verification`) once ready, or Step 4 (rail
-   health) — read the relevant step file before starting either.
+1. Move to Step 3 (recipient verification — the first real integration
+   replacing `stub_recipient_verification`) or Step 4 (rail health, now
+   also the natural place to replace `stub_rail_health_check` and wire a
+   real `RAIL_UNAVAILABLE` trigger) — read the relevant step file first.
+2. Step 6 (escrow contract) can now proceed against Binance-Peg USDC once
+   its turn comes — no longer blocked.
 3. BUG-146 filed on the host tracker for the scaffold-template E741/
    `__dirname` issue — no longer needs tracking here.

@@ -41,6 +41,15 @@ class Settings(BaseSettings):
     payout_partner_base_url: str = ""
     payout_partner_api_key: str = ""
 
+    # --- Rail health gate (step 4) ---
+    # Rolling window is a fixed sample count per bank_code, not a time
+    # window -- see oshey.rail_health.assess()'s docstring for why.
+    rail_health_window_size: int = 100
+    rail_health_cold_start_min_samples: int = 10
+    rail_health_min_success_rate: float = 0.95
+    rail_health_unavailable_success_rate_floor: float = 0.50
+    rail_health_max_p95_latency_ms: int = 15000
+
     @property
     def is_sqlite(self) -> bool:
         return self.database_url.startswith("sqlite")

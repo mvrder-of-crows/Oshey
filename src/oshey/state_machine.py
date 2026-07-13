@@ -44,6 +44,21 @@ class IllegalTransitionError(Exception):
         super().__init__(f"Illegal transition: {from_status.value} -> {to_status.value}")
 
 
+class RefundPolicyAlreadySetError(Exception):
+    """Raised by set_refund_policy_once() if refund_policy is already set.
+
+    Enforces spec section 6's "locked at initiation and never changes
+    mid-transaction" rule at the point of assignment, not just by convention.
+    """
+
+    def __init__(self, current: str, attempted: str):
+        self.current = current
+        self.attempted = attempted
+        super().__init__(
+            f"refund_policy already set to {current!r}; cannot overwrite with {attempted!r}"
+        )
+
+
 # from_state -> frozenset of legal to_states. An empty set marks a terminal state.
 TRANSITIONS: dict[Status, frozenset[Status]] = {
     Status.INITIATED: frozenset({Status.RECIPIENT_VERIFICATION, Status.CANCELLED}),
@@ -95,14 +110,6 @@ def transition(
 
     txn.status = to_status
 
-    # refund_policy is locked once, at RAIL_HEALTH_CHECK, and never touched
-    # again after that (spec section 6). Real policy resolution (based on
-    # rail/currency/amount) lands with step 4's rail-health integration --
-    # this is a placeholder value so the "set once, never mutated" contract
-    # is enforceable and testable now.
-    if to_status == Status.RAIL_HEALTH_CHECK and txn.refund_policy is None:
-        txn.refund_policy = "standard"
-
     db.add(txn)
     db.add(
         TransitionLog(
@@ -114,6 +121,23 @@ def transition(
     )
     db.flush()
     return txn
+
+
+def set_refund_policy_once(txn: Transaction, policy: str) -> None:
+    """Set txn.refund_policy exactly once. Never call this a second time on
+    the same transaction -- raises RefundPolicyAlreadySetError instead of
+    silently overwriting (spec section 6: locked at initiation, never
+    changes mid-transaction).
+
+    Step 4's rail-health gate is the real caller of this, once it knows
+    whether the rail is healthy (platform_absorbs_fee) or degraded-and-
+    acknowledged (user_absorbs_fee) -- see oshey.rail_health. Not tied to
+    any particular transition; call it whenever the real value becomes
+    known, then let TRANSITIONS carry the transaction the rest of the way.
+    """
+    if txn.refund_policy is not None:
+        raise RefundPolicyAlreadySetError(txn.refund_policy, policy)
+    txn.refund_policy = policy
 
 
 # --- Stubbed external calls -------------------------------------------------
@@ -175,6 +199,10 @@ def run_happy_path(
         transition(db, txn, Status.RAIL_UNAVAILABLE, reason=result.detail)
         return txn
 
+    # Generic stub-driven path has no real health signal to size a policy
+    # from -- "standard" stands in for whatever oshey.rail_health.assess()
+    # would have snapshotted for a real healthy/degraded outcome.
+    set_refund_policy_once(txn, "standard")
     transition(db, txn, Status.QUOTE_LOCKED)
     transition(db, txn, Status.USER_CONFIRMED)
     transition(db, txn, Status.SWAP_EXECUTING)
