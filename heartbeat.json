@@ -1,13 +1,14 @@
 {
-  "action": "USDC-on-BNB-Chain decision resolved: verified against Circle's own supported-chains list + CCTP chain list, native USDC doesn't exist on BNB Chain, so Binance-Peg (bridged) USDC is the only option -- decided. Also fixed state machine: split RAIL_UNAVAILABLE (system-detected) from CANCELLED (user-initiated), which were previously conflated. Commit e8d1f1c, pushed. 28 tests passing (7 new).",
+  "action": "Step 4 (rail health gate) complete and committed (e297b85, fe594d6, pushed). RailHealthSample model + assess() with a 3-tier healthy/degraded/unavailable classification (own design decision beyond the step file's 2-tier spec, documented). set_refund_policy_once() replaces step 2's placeholder. Rail-health gate routes + transaction CRUD gap-fill (routes/transactions.py, since step 2 never built it despite naming it). 58 tests passing (30 new). Recovered cleanly from a mid-session DevMCP server hang -- verified tests before committing.",
   "pending": [
-    "Move to Step 3 (recipient verification) or Step 4 (rail health) -- read step file first",
-    "Step 6 (escrow contract) unblocked, can proceed against Binance-Peg USDC when its turn comes"
+    "Step 3 (recipient verification) is the natural next step -- read step file first",
+    "Step 8 will be the first real caller of record_payout_outcome()",
+    "Step 6 (escrow) unblocked, can proceed against Binance-Peg USDC"
   ],
   "current_file": "",
   "current_line": -1,
   "context": {},
-  "updated_at": "2026-07-13T07:26:18+00:00",
+  "updated_at": "2026-07-13T08:51:49+00:00",
   "status": "active",
   "summary": ""
 }
